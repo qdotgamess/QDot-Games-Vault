@@ -895,7 +895,7 @@ def fill_tokens(text, lang, lex):
 
 # ----------------------------------------------------------------- voice
 class DefaultVoiceNarration:
-    """Server-backed MP3 narration via /api/tts for reliable Android Chrome playback."""
+    """Narration helper using direct audio URL launch without monkey-patching flet.fastapi."""
     LANGS = {"en": "en-US", "hi": "hi-IN"}
 
     def __init__(self, page):
@@ -905,17 +905,13 @@ class DefaultVoiceNarration:
     def speak(self, text: str, lang: str = "en"):
         if not self.enabled or not text or not str(text).strip():
             return
+        import urllib.parse
         clean = str(text).strip()[:600]
         short_lang = "hi" if (lang or "").lower().startswith("hi") else "en"
-        q = urllib.parse.urlencode({"text": clean, "lang": short_lang})
-        audio_url = f"/api/tts?{q}"
-        try:
-            qdot_play_narration(self.page, clean, short_lang)
-        except Exception:
-            pass
+        url = "/api/tts?" + urllib.parse.urlencode({"text": clean, "lang": short_lang})
         try:
             if hasattr(self.page, "launch_url"):
-                self.page.launch_url(audio_url)
+                self.page.launch_url(url)
         except Exception:
             pass
 
@@ -2048,23 +2044,3 @@ if __name__ == "__main__":
     ft.run(main)
 
 
-
-try:
-    import flet.fastapi as _qdot_ff
-    _qdot_prev_app = _qdot_ff.app
-    def _qdot_safe_app(session_handler, *args, **kwargs):
-        _app = _qdot_prev_app(session_handler, *args, **kwargs)
-        try:
-            if hasattr(_app, "get") and not any(getattr(r, "path", "") == "/api/tts" for r in getattr(_app, "routes", [])):
-                @_app.get("/api/tts")
-                def _qdot_tts_route(text: str = "", lang: str = "en"):
-                    audio_bytes = _qdot_synth_mp3(text, lang)
-                    if not audio_bytes:
-                        return Response(content=b"", status_code=204, media_type="audio/mpeg")
-                    return Response(content=audio_bytes, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
-        except Exception:
-            pass
-        return _app
-    _qdot_ff.app = _qdot_safe_app
-except Exception:
-    pass
