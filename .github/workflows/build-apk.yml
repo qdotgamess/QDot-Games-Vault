@@ -2,7 +2,8 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches:
+      - main
   workflow_dispatch:
 
 jobs:
@@ -25,19 +26,11 @@ jobs:
 
       - name: Ensure main.py exists in one_bullet_truth
         run: |
-          if [ ! -f one_bullet_truth/main.py ]; then
-            cat << 'PYEOF' > one_bullet_truth/main.py
-import flet as ft
-from obt_full_game import main as _obt_main
-
-if __name__ == "__main__":
-    ft.run(_obt_main)
-PYEOF
+          python -c 'import pathlib; p = pathlib.Path("one_bullet_truth/main.py"); p.write_text("import flet as ft\nfrom obt_full_game import main as _obt_main\n\nif __name__ == \"__main__\":\n    ft.run(_obt_main)\n", encoding="utf-8") if not p.exists() else None'
 
       - name: Build APK with Flet
         working-directory: one_bullet_truth
-        run: |
-          flet build apk . --project "One Bullet Truth" --org "com.qdotgames.obt"
+        run: flet build apk . --project "One Bullet Truth" --org "com.qdotgames.obt"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
