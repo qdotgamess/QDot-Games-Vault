@@ -2048,13 +2048,15 @@ if __name__ == "__main__":
     ft.run(main)
 
 
+
 try:
-    _qdot_orig_ff_app = ff.app
-    def _qdot_wrapped_ff_app(*args, **kwargs):
-        _a = _qdot_orig_ff_app(*args, **kwargs)
+    import flet.fastapi as _qdot_ff
+    _qdot_prev_app = _qdot_ff.app
+    def _qdot_safe_app(session_handler, *args, **kwargs):
+        _app = _qdot_prev_app(session_handler, *args, **kwargs)
         try:
-            if hasattr(_a, "get"):
-                @_a.get("/api/tts")
+            if hasattr(_app, "get") and not any(getattr(r, "path", "") == "/api/tts" for r in getattr(_app, "routes", [])):
+                @_app.get("/api/tts")
                 def _qdot_tts_route(text: str = "", lang: str = "en"):
                     audio_bytes = _qdot_synth_mp3(text, lang)
                     if not audio_bytes:
@@ -2062,7 +2064,7 @@ try:
                     return Response(content=audio_bytes, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
         except Exception:
             pass
-        return _a
-    ff.app = _qdot_wrapped_ff_app
+        return _app
+    _qdot_ff.app = _qdot_safe_app
 except Exception:
     pass
