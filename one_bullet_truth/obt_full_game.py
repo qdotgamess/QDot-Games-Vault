@@ -902,6 +902,9 @@ class DefaultVoiceNarration:
         self.page = page
         self.enabled = True
 
+    def stop(self):
+        return None
+
     def speak(self, text: str, lang: str = "en"):
         if not self.enabled or not text or not str(text).strip():
             return
