@@ -23,10 +23,21 @@ jobs:
           python -m pip install --upgrade pip
           pip install flet edge-tts gTTS
 
+      - name: Ensure main.py exists in one_bullet_truth
+        run: |
+          if [ ! -f one_bullet_truth/main.py ]; then
+            cat << 'PYEOF' > one_bullet_truth/main.py
+import flet as ft
+from obt_full_game import main as _obt_main
+
+if __name__ == "__main__":
+    ft.run(_obt_main)
+PYEOF
+
       - name: Build APK with Flet
         working-directory: one_bullet_truth
         run: |
-          flet build apk obt_full_game.py --project "One Bullet Truth" --org "com.qdotgames.obt"
+          flet build apk . --project "One Bullet Truth" --org "com.qdotgames.obt"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
