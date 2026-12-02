@@ -2044,3 +2044,25 @@ if __name__ == "__main__":
     ft.run(main)
 
 
+
+
+try:
+    import asyncio as _qdot_asyncio
+    import functools as _qdot_functools
+    import inspect as _qdot_inspect
+    if hasattr(ft, "Page") and hasattr(ft.Page, "run_task") and not getattr(ft.Page.run_task, "_qdot_wrapped", False):
+        _qdot_orig_run_task = ft.Page.run_task
+        @_qdot_functools.wraps(_qdot_orig_run_task)
+        def _qdot_safe_run_task(self, handler, *args, **kwargs):
+            if not _qdot_inspect.iscoroutinefunction(handler):
+                async def _qdot_coro(*a, **kw):
+                    res = handler(*a, **kw)
+                    if _qdot_inspect.isawaitable(res):
+                        return await res
+                    return res
+                return _qdot_orig_run_task(self, _qdot_coro, *args, **kwargs)
+            return _qdot_orig_run_task(self, handler, *args, **kwargs)
+        _qdot_safe_run_task._qdot_wrapped = True
+        ft.Page.run_task = _qdot_safe_run_task
+except Exception:
+    pass
