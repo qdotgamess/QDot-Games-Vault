@@ -1,0 +1,35 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install flet edge-tts gTTS
+
+      - name: Build APK with Flet
+        working-directory: one_bullet_truth
+        run: |
+          flet build apk obt_full_game.py --project "One Bullet Truth" --org "com.qdotgames.obt"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: one-bullet-truth-apk
+          path: one_bullet_truth/build/apk/*.apk
