@@ -904,6 +904,12 @@ class DefaultVoiceNarration:
         self.endpoint = CUSTOM_AI_TTS_ENDPOINT
 
     async def _js(self, code):
+        if hasattr(self.page, "launch_url"):
+            try:
+                await self.page.launch_url("javascript:" + js)
+                return
+            except Exception:
+                pass
         for name in ("run_javascript", "eval_js"):
             fn = getattr(self.page, name, None)
             if fn:
@@ -919,7 +925,7 @@ class DefaultVoiceNarration:
         code = (
             "(function(){var t=__T__,l=__L__,ep=__E__;"
             "function local(){try{var s=window.speechSynthesis;s.cancel();"
-            "var u=new SpeechSynthesisUtterance(t);u.lang=l;u.rate=0.92;u.pitch=0.8;s.speak(u);}catch(e){}}"
+            "s.resume();var u=new SpeechSynthesisUtterance(t);u.lang=l;u.volume=1.0;u.rate=0.94;u.pitch=0.85;var vs=s.getVoices();for(var i=0;i<vs.length;i++){if(vs[i].lang&&vs[i].lang.indexOf(l.slice(0,2))===0){u.voice=vs[i];break;}}window._qdot_u=u;s.speak(u);}catch(e){}}"
             "if(ep){fetch(ep,{method:'POST',headers:{'Content-Type':'application/json'},"
             "body:JSON.stringify({text:t,lang:l})}).then(function(r){if(!r.ok)throw 0;return r.blob();})"
             ".then(function(b){new Audio(URL.createObjectURL(b)).play();}).catch(local);}"
