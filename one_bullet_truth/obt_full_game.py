@@ -894,8 +894,96 @@ def fill_tokens(text, lang, lex):
 
 
 # ----------------------------------------------------------------- voice
+# --- QDOT WEB AUDIO TTS START ---
+import asyncio as _qdot_tts_asyncio
+import base64 as _qdot_tts_b64
+import functools as _qdot_tts_functools
+import inspect as _qdot_tts_inspect
+import io as _qdot_tts_io
+import urllib.parse as _qdot_tts_parse
+
+def _qdot_synth_mp3_bytes(text: str, lang: str = "en") -> bytes:
+    clean = (text or "").strip()[:600]
+    if not clean:
+        return b""
+    short_lang = "hi" if (lang or "").lower().startswith("hi") else "en"
+    voice = "hi-IN-SwaraNeural" if short_lang == "hi" else "en-US-AriaNeural"
+
+    # 1. Try edge-tts
+    try:
+        import edge_tts
+
+        async def _run_edge():
+            buf = _qdot_tts_io.BytesIO()
+            comm = edge_tts.Communicate(clean, voice)
+            async for chunk in comm.stream():
+                if chunk.get("type") == "audio" and chunk.get("data"):
+                    buf.write(chunk["data"])
+            return buf.getvalue()
+
+        try:
+            loop = _qdot_tts_asyncio.get_running_loop()
+        except RuntimeError:
+            loop = None
+
+        if loop and loop.is_running():
+            import concurrent.futures
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as ex:
+                data = ex.submit(lambda: _qdot_tts_asyncio.run(_run_edge())).result(timeout=15)
+        else:
+            data = _qdot_tts_asyncio.run(_run_edge())
+        if data:
+            return data
+    except Exception:
+        pass
+
+    # 2. Fallback to gTTS
+    try:
+        from gtts import gTTS
+        buf = _qdot_tts_io.BytesIO()
+        gTTS(text=clean, lang=short_lang).write_to_fp(buf)
+        return buf.getvalue()
+    except Exception:
+        return b""
+
+# Attach /api/tts to FastAPI app created by flet.fastapi.app without altering handler coroutine status
+try:
+    import flet.fastapi as _qdot_ff
+    from fastapi.responses import Response as _QdotFastAPIResponse
+
+    if not getattr(_qdot_ff.app, "_qdot_tts_hooked", False):
+        _qdot_orig_ff_app = _qdot_ff.app
+
+        @_qdot_tts_functools.wraps(_qdot_orig_ff_app)
+        def _qdot_ff_app_with_tts(*args, **kwargs):
+            fastapi_app = _qdot_orig_ff_app(*args, **kwargs)
+            try:
+                if hasattr(fastapi_app, "get") and not any(
+                    getattr(r, "path", "") == "/api/tts" for r in getattr(fastapi_app, "routes", [])
+                ):
+                    @fastapi_app.get("/api/tts")
+                    def _qdot_api_tts(text: str = "", lang: str = "en"):
+                        mp3_bytes = _qdot_synth_mp3_bytes(text, lang)
+                        if not mp3_bytes:
+                            return _QdotFastAPIResponse(
+                                content=b"", status_code=204, media_type="audio/mpeg"
+                            )
+                        return _QdotFastAPIResponse(
+                            content=mp3_bytes,
+                            media_type="audio/mpeg",
+                            headers={"Cache-Control": "no-store"},
+                        )
+            except Exception:
+                pass
+            return fastapi_app
+
+        _qdot_ff_app_with_tts._qdot_tts_hooked = True
+        _qdot_ff.app = _qdot_ff_app_with_tts
+except Exception:
+    pass
+
 class DefaultVoiceNarration:
-    """Narration helper using direct audio URL launch without monkey-patching flet.fastapi."""
+    """Narration helper using /api/tts endpoint and web/page audio playback."""
     LANGS = {"en": "en-US", "hi": "hi-IN"}
 
     def __init__(self, page):
@@ -903,21 +991,44 @@ class DefaultVoiceNarration:
         self.enabled = True
 
     def stop(self):
-        return None
+        try:
+            if hasattr(self.page, "run_javascript"):
+                self.page.run_javascript(
+                    "if (window.__qdotAudio) { window.__qdotAudio.pause(); window.__qdotAudio.currentTime = 0; }"
+                )
+        except Exception:
+            pass
 
     def speak(self, text: str, lang: str = "en"):
         if not self.enabled or not text or not str(text).strip():
             return
-        import urllib.parse
         clean = str(text).strip()[:600]
         short_lang = "hi" if (lang or "").lower().startswith("hi") else "en"
-        url = "/api/tts?" + urllib.parse.urlencode({"text": clean, "lang": short_lang})
+        query = _qdot_tts_parse.urlencode({"text": clean, "lang": short_lang})
+        url = f"/api/tts?{query}"
+
+        # Try browser JS Audio element first (works cleanly on Android Chrome)
+        try:
+            if hasattr(self.page, "run_javascript"):
+                js = (
+                    "(() => {"
+                    "  if (!window.__qdotAudio) { window.__qdotAudio = new Audio(); }"
+                    f"  window.__qdotAudio.src = {url!r};"
+                    "  window.__qdotAudio.play().catch(() => {});"
+                    "})()"
+                )
+                self.page.run_javascript(js)
+                return
+        except Exception:
+            pass
+
+        # Fallback to launch_url if run_javascript isn't available
         try:
             if hasattr(self.page, "launch_url"):
                 self.page.launch_url(url)
         except Exception:
             pass
-
+# --- QDOT WEB AUDIO TTS END ---
 
 # ----------------------------------------------------------------- security AI
 def softmax(xs, t=1.0):
