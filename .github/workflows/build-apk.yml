@@ -19,6 +19,15 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Cache Flutter and Flet build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.pub-cache
+            ~/.cache/flet
+            ~/flutter
+          key: flet-flutter-cache-${{ runner.os }}-3.47.9
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
@@ -30,7 +39,7 @@ jobs:
 
       - name: Build APK with Flet
         working-directory: one_bullet_truth
-        run: flet build apk . --project "One Bullet Truth" --org "com.qdotgames.obt"
+        run: yes | flet build apk . --project "One Bullet Truth" --org "com.qdotgames.obt"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
