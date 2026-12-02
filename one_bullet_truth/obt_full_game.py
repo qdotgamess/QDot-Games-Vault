@@ -895,47 +895,29 @@ def fill_tokens(text, lang, lex):
 
 # ----------------------------------------------------------------- voice
 class DefaultVoiceNarration:
-    """Client-side speech synthesis (en-US / hi-IN). Zero server load."""
+    """Server-backed MP3 narration via /api/tts for reliable Android Chrome playback."""
     LANGS = {"en": "en-US", "hi": "hi-IN"}
 
     def __init__(self, page):
         self.page = page
         self.enabled = True
-        self.endpoint = CUSTOM_AI_TTS_ENDPOINT
 
-    async def _js(self, code):
-        if hasattr(self.page, "launch_url"):
-            try:
-                await self.page.launch_url("javascript:" + js)
-                return
-            except Exception:
-                pass
-        for name in ("run_javascript", "eval_js"):
-            fn = getattr(self.page, name, None)
-            if fn:
-                try:
-                    await maybe_await(fn(code))
-                    return
-                except Exception:
-                    continue
-
-    async def speak(self, text, lang):
-        if not self.enabled or not text:
+    def speak(self, text: str, lang: str = "en"):
+        if not self.enabled or not text or not str(text).strip():
             return
-        code = (
-            "(function(){var t=__T__,l=__L__,ep=__E__;"
-            "function local(){try{var s=window.speechSynthesis;s.cancel();"
-            "s.resume();var u=new SpeechSynthesisUtterance(t);u.lang=l;u.volume=1.0;u.rate=0.94;u.pitch=0.85;var vs=s.getVoices();for(var i=0;i<vs.length;i++){if(vs[i].lang&&vs[i].lang.indexOf(l.slice(0,2))===0){u.voice=vs[i];break;}}window._qdot_u=u;s.speak(u);}catch(e){}}"
-            "if(ep){fetch(ep,{method:'POST',headers:{'Content-Type':'application/json'},"
-            "body:JSON.stringify({text:t,lang:l})}).then(function(r){if(!r.ok)throw 0;return r.blob();})"
-            ".then(function(b){new Audio(URL.createObjectURL(b)).play();}).catch(local);}"
-            "else{local();}})();"
-        ).replace("__T__", json.dumps(text)).replace(
-            "__L__", json.dumps(self.LANGS.get(lang, "en-US"))).replace("__E__", json.dumps(self.endpoint))
-        await self._js(code)
-
-    async def stop(self):
-        await self._js("try{window.speechSynthesis.cancel();}catch(e){}")
+        clean = str(text).strip()[:600]
+        short_lang = "hi" if (lang or "").lower().startswith("hi") else "en"
+        q = urllib.parse.urlencode({"text": clean, "lang": short_lang})
+        audio_url = f"/api/tts?{q}"
+        try:
+            qdot_play_narration(self.page, clean, short_lang)
+        except Exception:
+            pass
+        try:
+            if hasattr(self.page, "launch_url"):
+                self.page.launch_url(audio_url)
+        except Exception:
+            pass
 
 
 # ----------------------------------------------------------------- security AI
@@ -2064,3 +2046,23 @@ async def main(page: ft.Page):
 
 if __name__ == "__main__":
     ft.run(main)
+
+
+try:
+    _qdot_orig_ff_app = ff.app
+    def _qdot_wrapped_ff_app(*args, **kwargs):
+        _a = _qdot_orig_ff_app(*args, **kwargs)
+        try:
+            if hasattr(_a, "get"):
+                @_a.get("/api/tts")
+                def _qdot_tts_route(text: str = "", lang: str = "en"):
+                    audio_bytes = _qdot_synth_mp3(text, lang)
+                    if not audio_bytes:
+                        return Response(content=b"", status_code=204, media_type="audio/mpeg")
+                    return Response(content=audio_bytes, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+        except Exception:
+            pass
+        return _a
+    ff.app = _qdot_wrapped_ff_app
+except Exception:
+    pass
